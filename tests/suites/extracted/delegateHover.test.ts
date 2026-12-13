@@ -109,4 +109,27 @@ suite('delegates onOut to element that is covered up by element with hover after
   assert.is(value, expected)
 })
 
+suite('delegates hover to every mapped effect on a shared element', async ({ playwright: { page } }) => {
+  await page.goto('http://localhost:5173/useHover/delegate-shared')
+  await page.waitForSelector('button', { state: 'attached' })
+
+  const { top, left, width, height } = await page.evaluate(() => document.querySelector('button').getBoundingClientRect().toJSON())
+  await page.mouse.move(left + width / 2, top + height / 2)
+
+  const hovered = await page.evaluate(() => ({
+    parent: window.testState.parent.hover.status.value,
+    child: window.testState.child.hover.status.value,
+  }))
+
+  await page.mouse.move(left + width + 50, top + height + 50)
+
+  const exited = await page.evaluate(() => ({
+    parent: window.testState.parent.hover.status.value,
+    child: window.testState.child.hover.status.value,
+  }))
+
+  assert.equal(hovered, { parent: 'hovered', child: 'hovered' })
+  assert.equal(exited, { parent: 'exited', child: 'exited' })
+})
+
 suite.run()

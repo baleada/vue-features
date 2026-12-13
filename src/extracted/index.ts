@@ -115,7 +115,7 @@ export { bindStyle } from './bindStyle'
 export { popupList } from './popupList'
 
 export { manageScrollAllowance, scrollAllowanceInjectionKey, defaultScrollAllowance } from './manageScrollAllowance'
-export type { ScrollAllowance, ScrollAllowanceStatus } from './manageScrollAllowance'
+export type { ScrollAllowance, ScrollAllowanceStatus, ManageScrollAllowanceOptions } from './manageScrollAllowance'
 
 
 // PIPES
@@ -173,5 +173,8 @@ export { useComboConditionalOptions } from './useComboConditionalOptions'
 
 // DELEGATE
 export { hoverInjectionKey, delegateHover } from './delegateHover'
+export type { DelegateHoverOptions } from './delegateHover'
 export { pressInjectionKey, delegatePress, defaultPressInjection, supportedKeyboardOptions, supportedPointerOptions } from './delegatePress'
+export type { DelegatePressOptions } from './delegatePress'
 export { focusInjectionKey, delegateFocus } from './delegateFocus'
+export type { DelegateFocusOptions } from './delegateFocus'

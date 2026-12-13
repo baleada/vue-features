@@ -1,13 +1,27 @@
 import type { Ref } from 'vue'
-import { delegateHover } from './delegateHover'
-import { delegatePress } from './delegatePress'
+import {
+  delegateHover,
+  type DelegateHoverOptions,
+} from './delegateHover'
+import {
+  delegatePress,
+  type DelegatePressOptions,
+} from './delegatePress'
 import { delegateFocus } from './delegateFocus'
 import type { SupportedElement } from './toRenderedKind'
 
-export function delegate (element?: Ref<SupportedElement>) {
+export type DelegateOptions = {
+  element?: Ref<SupportedElement>,
+  hover?: Omit<DelegateHoverOptions, 'element'>,
+  press?: Omit<DelegatePressOptions, 'element'>,
+}
+
+export function delegate (options: DelegateOptions = {}) {
+  const { element, hover, press } = options
+
   return {
-    hover: delegateHover(element),
-    press: delegatePress(element),
-    focus: delegateFocus(element),
+    hover: delegateHover({ ...hover, element }),
+    press: delegatePress({ ...press, element }),
+    focus: delegateFocus({ element }),
   }
 }

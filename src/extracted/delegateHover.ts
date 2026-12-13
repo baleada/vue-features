@@ -12,6 +12,7 @@ import {
   type PointerhoverType,
   type PointerhoverMetadata,
   createFilter,
+  type RecognizeableOptions,
 } from '@baleada/logic'
 import {
   defineRecognizeableEffect,
@@ -22,10 +23,13 @@ import { type UseHoverOptions } from '../extensions/useHover'
 import { useBody } from './useBody'
 import { type SupportedElement } from './toRenderedKind'
 import {
-  createToDelegatedByElementEntries,
+  createToDelegatedsByElementEntries,
   type Delegated,
-  type DelegatedByElementEntry,
-} from './createToDelegatedByElementEntries'
+  type DelegatedsByElementEntry,
+} from './createToDelegatedsByElementEntries'
+import {
+  createDelegatedsByElement,
+} from './createDelegatedsByElement'
 
 export type HoverCreateOn = (scoped: {
   watch: typeof watch,
@@ -46,48 +50,32 @@ export const hoverInjectionKey: InjectionKey<{ createOn: HoverCreateOn }> = Symb
 
 export const supportedOptions: (keyof Pick<UseHoverOptions, 'onOver' | 'onOut'>)[] = ['onOver', 'onOut']
 
+export type DelegateHoverOptions = {
+  element?: Ref<SupportedElement>,
+  listenable?: {
+    recognizeable?: Omit<RecognizeableOptions<PointerhoverType, PointerhoverMetadata>, 'effects'>,
+  },
+}
+
 // TODO:
 // - scoped onRender instead of onMounted?
-export function delegateHover (element?: Ref<SupportedElement>) {
-  const delegatedByElement = new WeakMap<SupportedElement, Delegated<HoverEffects, UseHoverOptions>>(),
-        createOn: HoverCreateOn = scoped => (
-          (element, effects) => {
-            scoped.onMounted(() => {
-              scoped.watch(
-                element,
-                (current, previous) => {
-                  if (!current) {
-                    delegatedByElement.delete(previous)
-                    return
-                  }
+export function delegateHover (options: DelegateHoverOptions = {}) {
+  const { element } = options,
+        { delegatedsByElement, onDelegate } = createDelegatedsByElement<HoverEffects, UseHoverOptions>(),
+        createOn: HoverCreateOn = scoped => {
+          const delegated: Delegated<HoverEffects, UseHoverOptions> = {
+            effects: {} as HoverEffects,
+            options: scoped.options,
+          }
 
-                  const mapped = delegatedByElement.get(current)
-
-                  delegatedByElement.set(
-                    current,
-                    {
-                      ...mapped,
-                      effects: {
-                        ...mapped?.effects,
-                        ...effects,
-                      } as unknown as HoverEffects,
-                      options: scoped.options,
-                    }
-                  )
-                },
-                { immediate: true }
-              )
-            })
-
-            scoped.onScopeDispose(() => {
-              if (element.value) delegatedByElement.delete(element.value)
-            })
+          return (element, effects) => {
+            onDelegate({ delegated, element, effects, scoped })
 
             return listenablesByType
           }
-        ),
+        },
         narrowedElement = element || useBody().element,
-        toDelegatedByElementEntries = createToDelegatedByElementEntries(delegatedByElement)
+        toDelegatedsByElementEntries = createToDelegatedsByElementEntries(delegatedsByElement)
 
   // LISTENABLES BY TYPE
   const listenablesByType = on(
@@ -96,50 +84,58 @@ export function delegateHover (element?: Ref<SupportedElement>) {
       ...defineRecognizeableEffect(narrowedElement, 'pointerhover', {
         createEffect: ({ listenable, ...api }) => event => chain(
           () => listenable.recognizeable.metadata.points.end,
-          toDelegatedByElementEntries,
-          (delegatedByElementEntries: DelegatedByElementEntry<HoverEffects, UseHoverOptions>[]) => {
+          toDelegatedsByElementEntries,
+          (delegatedsByElementEntries: DelegatedsByElementEntry<HoverEffects, UseHoverOptions>[]) => {
             const { x, y } = listenable.recognizeable.metadata.points.end,
                   [topmostElement] = document.elementsFromPoint(x, y)
 
-            return createFilter<DelegatedByElementEntry<HoverEffects, UseHoverOptions>>(
+            return createFilter<DelegatedsByElementEntry<HoverEffects, UseHoverOptions>>(
               ({ element }) => (
-                element.contains(delegatedByElementEntries[0].element)
+                element.contains(delegatedsByElementEntries[0].element)
                 && element.contains(topmostElement)
               )
-            )(delegatedByElementEntries)
+            )(delegatedsByElementEntries)
           },
-          (delegatedByElementEntries: DelegatedByElementEntry<HoverEffects, UseHoverOptions>[]) => {
-            for (const { delegated } of delegatedByElementEntries) {
-              delegated
-                ?.effects
-                ['recognizeable_pointerhover' as keyof HoverEffects]
-                .createEffect({ listenable, ...api })(event)
+          (delegatedsByElementEntries: DelegatedsByElementEntry<HoverEffects, UseHoverOptions>[]) => {
+            for (const { delegateds } of delegatedsByElementEntries) {
+              for (const delegated of delegateds ?? []) {
+                delegated
+                  .effects
+                  ['recognizeable_pointerhover' as keyof HoverEffects]
+                  ?.createEffect({ listenable, ...api })(event)
+              }
             }
           }
         )(),
         options: {
           listenable: {
+            ...options.listenable,
             recognizeable: {
+              ...options.listenable?.recognizeable,
               effects: createPointerhover({
                 onOver: api => chain(
                   () => api.metadata.points.end,
-                  toDelegatedByElementEntries,
-                  (delegatedByElementEntries: DelegatedByElementEntry<HoverEffects, UseHoverOptions>[]) => {
-                    for (const { delegated } of delegatedByElementEntries) {
-                      delegated
-                        ?.options
-                        .onOver?.(api)
+                  toDelegatedsByElementEntries,
+                  (delegatedsByElementEntries: DelegatedsByElementEntry<HoverEffects, UseHoverOptions>[]) => {
+                    for (const { delegateds } of delegatedsByElementEntries) {
+                      for (const delegated of delegateds ?? []) {
+                        delegated
+                          .options
+                          .onOver?.(api)
+                      }
                     }
                   },
                 )(),
                 onOut: api => chain(
                   () => api.metadata.points?.end || { x: -1, y: -1 },
-                  toDelegatedByElementEntries,
-                  (delegatedByElementEntries: DelegatedByElementEntry<HoverEffects, UseHoverOptions>[]) => {
-                    for (const { delegated } of delegatedByElementEntries) {
-                      delegated
-                        ?.options
-                        .onOut?.(api)
+                  toDelegatedsByElementEntries,
+                  (delegatedsByElementEntries: DelegatedsByElementEntry<HoverEffects, UseHoverOptions>[]) => {
+                    for (const { delegateds } of delegatedsByElementEntries) {
+                      for (const delegated of delegateds ?? []) {
+                        delegated
+                          .options
+                          .onOut?.(api)
+                      }
                     }
                   },
                 )(),

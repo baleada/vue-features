@@ -9,6 +9,12 @@ import {
 import { on } from '../affordances'
 import { useBody } from './useBody'
 import { type SupportedElement } from './toRenderedKind'
+import {
+  type Delegated,
+} from './createToDelegatedsByElementEntries'
+import {
+  createDelegatedsByElement,
+} from './createDelegatedsByElement'
 
 export type FocusCreateOn = (scoped: {
   watch: typeof watch,
@@ -23,48 +29,29 @@ type FocusEffects = {
 
 export const focusInjectionKey: InjectionKey<{ createOn: FocusCreateOn }> = Symbol('Focus')
 
-export function delegateFocus (element?: Ref<SupportedElement>) {
-  const effectsByElement = new WeakMap<SupportedElement, FocusEffects>(),
+export type DelegateFocusOptions = {
+  element?: Ref<SupportedElement>,
+}
+
+export function delegateFocus (options: DelegateFocusOptions = {}) {
+  const { element } = options,
         elements = new Set<SupportedElement>(),
-        createOn: FocusCreateOn = scoped => (
-          (element, effects) => {
-            scoped.onMounted(() => {
-              scoped.watch(
-                element,
-                (current, previous) => {
-                  if (!current) {
-                    if (previous) {
-                      effectsByElement.delete(previous)
-                      elements.delete(previous)
-                    }
-                    return
-                  }
+        { delegatedsByElement, onDelegate } = createDelegatedsByElement<FocusEffects, undefined>({
+          afterFirstMap: element => elements.add(element),
+          afterLastUnmap: element => elements.delete(element),
+        }),
+        createOn: FocusCreateOn = scoped => {
+          const delegated: Delegated<FocusEffects, undefined> = {
+            effects: {} as FocusEffects,
+            options: undefined,
+          }
 
-                  const existing = effectsByElement.get(current)
-
-                  effectsByElement.set(
-                    current,
-                    {
-                      ...existing,
-                      ...effects,
-                    } as unknown as FocusEffects
-                  )
-                  elements.add(current)
-                },
-                { immediate: true, flush: 'post' }
-              )
-            })
-
-            scoped.onScopeDispose(() => {
-              if (element.value) {
-                effectsByElement.delete(element.value)
-                elements.delete(element.value)
-              }
-            })
+          return (element, effects) => {
+            onDelegate({ delegated, element, effects, scoped })
 
             return listenablesByType
           }
-        ),
+        },
         narrowedElement = element || useBody().element
 
   const listenablesByType = on(
@@ -73,13 +60,17 @@ export function delegateFocus (element?: Ref<SupportedElement>) {
       focusin: event => {
         for (const element of elements) {
           if (!element.contains(event.target as Node)) continue
-          effectsByElement.get(element)?.focusin?.(event)
+          for (const delegated of delegatedsByElement.get(element) ?? []) {
+            delegated.effects.focusin?.(event)
+          }
         }
       },
       focusout: event => {
         for (const element of elements) {
           if (!element.contains(event.target as Node)) continue
-          effectsByElement.get(element)?.focusout?.(event)
+          for (const delegated of delegatedsByElement.get(element) ?? []) {
+            delegated.effects.focusout?.(event)
+          }
         }
       },
     }

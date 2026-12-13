@@ -298,4 +298,47 @@ suite('delegates onUp to element that is covered up by element with press after 
   assert.is(value, expected)
 })
 
+suite('delegates press effects and options to every mapped effect on a shared element', async ({ playwright: { page } }) => {
+  await page.goto('http://localhost:5173/usePress/delegate-shared')
+  await page.waitForSelector('button', { state: 'attached' })
+
+  const { top, left } = await page.evaluate(() => document.querySelector('button').getBoundingClientRect())
+  await page.mouse.move(left + 1, top + 1)
+  await page.mouse.down()
+
+  const pressed = await page.evaluate(() => ({
+    parent: window.testState.parent.press.status.value,
+    child: window.testState.child.press.status.value,
+    parentCount: window.testState.parent.count.value,
+    childCount: window.testState.child.count.value,
+  }))
+
+  await page.mouse.up()
+
+  const released = await page.evaluate(() => ({
+    parent: window.testState.parent.press.status.value,
+    child: window.testState.child.press.status.value,
+  }))
+
+  assert.equal(pressed, { parent: 'pressed', child: 'pressed', parentCount: 1, childCount: 1 })
+  assert.equal(released, { parent: 'released', child: 'released' })
+})
+
+suite('delegates keyboard press to every registration on a shared element', async ({ playwright: { page } }) => {
+  await page.goto('http://localhost:5173/usePress/delegate-shared')
+  await page.waitForSelector('button', { state: 'attached' })
+
+  await page.evaluate(() => window.testState.child.element.value.focus())
+  await page.keyboard.down('Enter')
+
+  const counts = await page.evaluate(() => ({
+    parent: window.testState.parent.count.value,
+    child: window.testState.child.count.value,
+  }))
+
+  await page.keyboard.up('Enter')
+
+  assert.equal(counts, { parent: 1, child: 1 })
+})
+
 suite.run()

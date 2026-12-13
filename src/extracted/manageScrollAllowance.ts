@@ -18,8 +18,13 @@ export type ScrollAllowanceStatus = 'allowed' | 'disallowed'
 
 export const scrollAllowanceInjectionKey: InjectionKey<ScrollAllowance> = Symbol('ScrollAllowance')
 
-export function manageScrollAllowance (element?: Ref<SupportedElement>) {
-  const narrowedElement = element ?? useDocumentElement().element,
+export type ManageScrollAllowanceOptions = {
+  element?: Ref<SupportedElement>,
+}
+
+export function manageScrollAllowance (options: ManageScrollAllowanceOptions = {}) {
+  const { element } = options,
+        narrowedElement = element ?? useDocumentElement().element,
         totalDisallowances = ref(0),
         allow = () => (totalDisallowances.value = Math.max(0, totalDisallowances.value - 1), status.value),
         disallow = () => (totalDisallowances.value++, status.value),

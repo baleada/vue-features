@@ -107,4 +107,26 @@ suite('stops delegating focus after element is unmounted', async ({ playwright: 
   assert.is(value, expected)
 })
 
+suite('delegates focus and blur to every mapped effect on a shared element', async ({ playwright: { page } }) => {
+  await page.goto('http://localhost:5173/useFocus/delegate-shared')
+  await page.waitForSelector('button', { state: 'attached' })
+
+  await page.evaluate(() => window.testState.child.element.value.focus())
+
+  const focused = await page.evaluate(() => ({
+    parent: window.testState.parent.focus.status.value,
+    child: window.testState.child.focus.status.value,
+  }))
+
+  await page.evaluate(() => window.testState.child.element.value.blur())
+
+  const blurred = await page.evaluate(() => ({
+    parent: window.testState.parent.focus.status.value,
+    child: window.testState.child.focus.status.value,
+  }))
+
+  assert.equal(focused, { parent: 'focused', child: 'focused' })
+  assert.equal(blurred, { parent: 'blurred', child: 'blurred' })
+})
+
 suite.run()

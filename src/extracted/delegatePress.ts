@@ -27,6 +27,7 @@ import {
   type KeypressHookApi,
   createSlice,
   createFilter,
+  type RecognizeableOptions,
 } from '@baleada/logic'
 import {
   defineRecognizeableEffect,
@@ -40,10 +41,13 @@ import {
 import { useBody } from './useBody'
 import { type SupportedElement } from './toRenderedKind'
 import {
-  createToDelegatedByElementEntries,
+  createToDelegatedsByElementEntries,
   type Delegated,
-  type DelegatedByElementEntry,
-} from './createToDelegatedByElementEntries'
+  type DelegatedsByElementEntry,
+} from './createToDelegatedsByElementEntries'
+import {
+  createDelegatedsByElement,
+} from './createDelegatedsByElement'
 
 export type PressCreateOn = (scoped: {
   watch: typeof watch,
@@ -75,47 +79,39 @@ export const defaultPressInjection: PressInjection = {
   getStatus: () => 'released',
 }
 
+export type DelegatePressOptions = {
+  element?: SupportedElement | Ref<SupportedElement>,
+  pointerpress?: {
+    listenable?: {
+      recognizeable?: Omit<RecognizeableOptions<PointerpressType, PointerpressMetadata>, 'effects'>,
+    },
+  },
+  keypress?: {
+    listenable?: {
+      recognizeable?: Omit<RecognizeableOptions<KeypressType, KeypressMetadata>, 'effects'>,
+    },
+  },
+}
+
 // TODO:
 // - scoped onRender instead of onMounted?
-export function delegatePress (element?: SupportedElement | Ref<SupportedElement>) {
-  const delegatedByElement = new WeakMap<SupportedElement, Delegated<PressEffects, UsePressOptions>>(),
-        createOn: PressCreateOn = scoped => (
-          (element, effects) => {
-            scoped.onMounted(() => {
-              scoped.watch(
-                element,
-                (current, previous) => {
-                  if (!current) {
-                    delegatedByElement.delete(previous)
-                    candidates.delete(previous)
-                    return
-                  }
+export function delegatePress (options: DelegatePressOptions = {}) {
+  const { element } = options,
+        { delegatedsByElement, onDelegate } = createDelegatedsByElement<PressEffects, UsePressOptions>({
+          afterLastUnmap: element => candidates.delete(element),
+        }),
+        createOn: PressCreateOn = scoped => {
+          const delegated: Delegated<PressEffects, UsePressOptions> = {
+            effects: {} as PressEffects,
+            options: scoped.options,
+          }
 
-                  const mapped = delegatedByElement.get(current)
-
-                  delegatedByElement.set(
-                    current,
-                    {
-                      ...mapped,
-                      effects: {
-                        ...mapped?.effects,
-                        ...effects,
-                      } as unknown as PressEffects,
-                      options: scoped.options,
-                    }
-                  )
-                },
-                { immediate: true, flush: 'post' }
-              )
-            })
-
-            scoped.onScopeDispose(() => {
-              if (element.value) delegatedByElement.delete(element.value)
-            })
+          return (element, effects) => {
+            onDelegate({ delegated, element, effects, scoped })
 
             return listenablesByType
           }
-        ),
+        },
         narrowedElement = element || useBody().element,
         createWithDelegatedOption = <FactoryOptions extends PointerpressOptions | KeypressOptions>(
           { pressKind, option, toElementOrDomCoordinates }: {
@@ -132,7 +128,7 @@ export function delegatePress (element?: SupportedElement | Ref<SupportedElement
             toElementOrDomCoordinates: (
               // @ts-expect-error
               api: Parameters<FactoryOptions[typeof option]>[0]
-            ) => Parameters<typeof toDelegatedByElementEntries>[0],
+            ) => Parameters<typeof toDelegatedsByElementEntries>[0],
           }
         ) => (
           api: (
@@ -156,19 +152,19 @@ export function delegatePress (element?: SupportedElement | Ref<SupportedElement
             ? 'pressed'
             : 'released'
 
-          const delegatedByElementEntries: DelegatedByElementEntry<PressEffects, UsePressOptions>[] = (() => {
-                  const delegatedByElementEntries = pipe(
+          const delegatedsByElementEntries: DelegatedsByElementEntry<PressEffects, UsePressOptions>[] = (() => {
+                  const delegatedsByElementEntries = pipe(
                     () => toElementOrDomCoordinates(api),
-                    toDelegatedByElementEntries,
+                    toDelegatedsByElementEntries,
                     candidates.size
-                      ? createFilter<DelegatedByElementEntry<PressEffects, UsePressOptions>>(
+                      ? createFilter<DelegatedsByElementEntry<PressEffects, UsePressOptions>>(
                         ({ element }) => candidates.has(element)
                       )
-                      : delegatedByElementEntries => delegatedByElementEntries
+                      : delegatedsByElementEntries => delegatedsByElementEntries
                   )()
 
                   if (
-                    delegatedByElementEntries.length
+                    delegatedsByElementEntries.length
                     || (
                       option !== 'onOut'
                       && !(
@@ -177,7 +173,7 @@ export function delegatePress (element?: SupportedElement | Ref<SupportedElement
                         && (api.sequence.at(-1) as PointerEvent).pointerType === 'touch'
                       )
                     )
-                  ) return delegatedByElementEntries
+                  ) return delegatedsByElementEntries
 
                   const element = pipe(
                     at(-1),
@@ -191,7 +187,7 @@ export function delegatePress (element?: SupportedElement | Ref<SupportedElement
                     ? [
                       {
                         element,
-                        delegated: delegatedByElement.get(element),
+                        delegateds: delegatedsByElement.get(element),
                       },
                     ]
                     : []
@@ -207,7 +203,7 @@ export function delegatePress (element?: SupportedElement | Ref<SupportedElement
                   )(api.sequence)
                 })()
 
-          for (const { element, delegated } of delegatedByElementEntries) {
+          for (const { element, delegateds } of delegatedsByElementEntries) {
             if (option === 'onDown') candidates.add(element)
 
             if (
@@ -216,14 +212,16 @@ export function delegatePress (element?: SupportedElement | Ref<SupportedElement
               )(withoutInitialPointerOutSequence)
             ) candidates.delete(element)
 
-            // @ts-expect-error
-            delegated?.options[pressKind]?.[option]?.(api)
+            for (const delegated of delegateds ?? []) {
+              // @ts-expect-error
+              delegated.options[pressKind]?.[option]?.(api)
+            }
           }
 
           if (option === 'onUp') candidates.clear()
         },
         candidates = new Set<SupportedElement>(),
-        toDelegatedByElementEntries = createToDelegatedByElementEntries(delegatedByElement),
+        toDelegatedsByElementEntries = createToDelegatedsByElementEntries(delegatedsByElement),
         status = ref<PressStatus>('released')
 
   // LISTENABLES BY TYPE
@@ -251,24 +249,32 @@ export function delegatePress (element?: SupportedElement | Ref<SupportedElement
       {
         ...defineRecognizeableEffect(narrowedElement, recognizeable as 'pointerpress', {
           createEffect: ({ listenable, ...api }) => event => {
-            const delegatedByElementEntries: DelegatedByElementEntry<PressEffects, UsePressOptions>[] = pipe(
+            const delegatedsByElementEntries: DelegatedsByElementEntry<PressEffects, UsePressOptions>[] = pipe(
               () => recognizeable === 'keypress'
                 ? event.target as SupportedElement
                 : listenable.recognizeable.metadata.points.end,
-              toDelegatedByElementEntries
+              toDelegatedsByElementEntries
             )()
 
-            for (const { element, delegated } of delegatedByElementEntries) {
+            for (const { element, delegateds } of delegatedsByElementEntries) {
               if (!candidates.has(element)) continue
 
-              delegated
-                ?.effects
-                [`recognizeable_${recognizeable}`]
-                .createEffect({ listenable, ...api })(event)
+              for (const delegated of delegateds ?? []) {
+                delegated
+                  .effects
+                  [`recognizeable_${recognizeable}`]
+                  ?.createEffect({ listenable, ...api })(event)
+              }
             }
           },
           options: {
-            listenable: { recognizeable: { effects: recognizeableEffects } },
+            listenable: {
+              ...options[recognizeable]?.listenable,
+              recognizeable: {
+                ...options[recognizeable]?.listenable?.recognizeable,
+                effects: recognizeableEffects,
+              },
+            },
           },
         }),
       }

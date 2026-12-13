@@ -20,8 +20,13 @@ export type {
 export { Plane } from './plane'
 
 export { delegate } from './delegate'
+export type { DelegateOptions } from './delegate'
+export { delegateFocus } from './delegateFocus'
+export type { DelegateFocusOptions } from './delegateFocus'
 export { delegateHover } from './delegateHover'
+export type { DelegateHoverOptions } from './delegateHover'
 export { delegatePress } from './delegatePress'
+export type { DelegatePressOptions } from './delegatePress'
 
 export { createCoordinatesEqual } from './createCoordinatesEqual'
 export { createCoordinates } from './createCoordinates'
@@ -34,5 +39,6 @@ export type { Validity } from './validity'
 export type { SupportedElement } from './toRenderedKind'
 
 export { manageScrollAllowance, scrollAllowanceInjectionKey } from './manageScrollAllowance'
+export type { ManageScrollAllowanceOptions } from './manageScrollAllowance'
 
 export { useSupportsCss } from './useSupportsCss'
